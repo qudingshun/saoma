@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +42,7 @@ import com.zhuanggui.pda.export.FileExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 保存目录设置（v1.13.0）。
@@ -54,6 +58,34 @@ fun StorageSettingsScreen(onBack: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // 目录浏览器状态：不要求现场手输路径，点选文件夹即可
+    var browserDir by remember {
+        mutableStateOf(StorageConfig.rootDir().parentFile ?: StorageConfig.externalRoot())
+    }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+
+    /** 真正切换目录 + 迁移；path 为 null = 恢复默认目录 */
+    fun applyRoot(path: String?) {
+        scope.launch {
+            busy = true
+            message = null
+            val result = withContext(Dispatchers.IO) {
+                FileExporter.changeRoot(context, path)
+            }
+            busy = false
+            result.onSuccess { moved ->
+                root = StorageConfig.rootDir()
+                editing = false
+                message = if (moved > 0)
+                    "已切换到 ${StorageConfig.pretty(root)}，迁移文件 $moved 个"
+                else
+                    "已切换到 ${StorageConfig.pretty(root)}（无需迁移文件）"
+            }.onFailure {
+                message = "更改失败：${it.message ?: "未知错误"}"
+            }
+        }
+    }
 
     Scaffold { pad ->
         Column(
@@ -95,13 +127,15 @@ fun StorageSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
+                            browserDir = root.parentFile ?: StorageConfig.externalRoot()
+                            newFolderName = ""
                             editing = true
                             message = null
                         },
                         enabled = !busy,
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) { Text(if (busy) "正在迁移，请稍候…" else "更改保存目录", fontSize = 14.sp) }
+                    ) { Text(if (busy) "正在迁移，请稍候…" else "选择保存目录", fontSize = 14.sp) }
                 }
             }
 
@@ -157,38 +191,60 @@ fun StorageSettingsScreen(onBack: () -> Unit) {
     }
 
     if (editing) {
-        var input by remember { mutableStateOf(StorageConfig.pretty(root)) }
-        val presets = listOf(
-            "默认" to StorageConfig.pretty(StorageConfig.defaultRoot()),
-            "成品出库" to "/sdcard/成品出库",
-            "Download/成品出库" to "/sdcard/Download/成品出库"
-        )
+        val extRoot = StorageConfig.externalRoot()
+        val children = remember(browserDir) {
+            browserDir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }
+                ?.sortedBy { it.name.orEmpty() }
+                .orEmpty()
+        }
         AlertDialog(
             onDismissRequest = { if (!busy) editing = false },
-            title = { Text("更改保存目录", fontSize = 18.sp) },
+            title = { Text("选择保存目录", fontSize = 18.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "填写根目录（可输入 /sdcard/… 或完整路径）。留空 = 恢复默认。",
+                        "当前位置：${StorageConfig.pretty(browserDir)}",
+                        fontSize = 13.sp, color = Color(0xFF1976D2)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { browserDir.parentFile?.let { browserDir = it } },
+                            enabled = !busy && browserDir.absolutePath != extRoot.absolutePath,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) { Text("上级目录", fontSize = 12.sp) }
+                        OutlinedButton(
+                            onClick = { showNewFolder = true },
+                            enabled = !busy,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) { Text("新建文件夹", fontSize = 12.sp) }
+                    }
+                    Text(
+                        "点文件夹进入，选好后点「选择当前目录」。",
                         fontSize = 11.sp, color = Color.Gray
                     )
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        label = { Text("根目录", fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    presets.forEach { (label, path) ->
-                        Text(
-                            "$label：$path",
-                            fontSize = 11.sp,
-                            color = Color(0xFF1976D2),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { input = path }
-                                .padding(vertical = 2.dp)
-                        )
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                    ) {
+                        items(children) { dir ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { browserDir = dir }
+                                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("📁", fontSize = 14.sp)
+                                Text(
+                                    dir.name,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
                     }
                     Text(
                         "切换后会迁移旧目录里的记录/规则库/日志/汇总，迁移完成前请勿退出。",
@@ -199,40 +255,56 @@ fun StorageSettingsScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(
                     enabled = !busy,
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            val result = withContext(Dispatchers.IO) {
-                                FileExporter.changeRoot(context, input.ifBlank { null })
-                            }
-                            busy = false
-                            result.onSuccess { moved ->
-                                root = StorageConfig.rootDir()
-                                editing = false
-                                message = if (moved > 0)
-                                    "已切换到 ${StorageConfig.pretty(root)}，迁移文件 $moved 个"
-                                else
-                                    "已切换到 ${StorageConfig.pretty(root)}（无需迁移文件）"
-                            }.onFailure {
-                                message = "更改失败：${it.message ?: "未知错误"}"
-                            }
-                        }
-                    }
-                ) { Text(if (busy) "迁移中…" else "保存并迁移") }
+                    onClick = { applyRoot(browserDir.absolutePath) }
+                ) { Text(if (busy) "迁移中…" else "选择当前目录", fontSize = 12.sp) }
             },
             dismissButton = {
                 Row {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = { input = "" }
-                    ) { Text("恢复默认") }
-                    TextButton(
-                        enabled = !busy,
-                        onClick = { editing = false }
-                    ) { Text("取消") }
+                    TextButton(enabled = !busy, onClick = { applyRoot(null) }) { Text("恢复默认") }
+                    TextButton(enabled = !busy, onClick = { editing = false }) { Text("取消") }
                 }
             }
         )
+
+        if (showNewFolder) {
+            AlertDialog(
+                onDismissRequest = { showNewFolder = false },
+                title = { Text("新建文件夹", fontSize = 18.sp) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "在 ${StorageConfig.pretty(browserDir)} 下创建：",
+                            fontSize = 12.sp, color = Color.Gray
+                        )
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = {
+                                newFolderName = it.replace(Regex("[\\\\/:*?\"<>|]"), "")
+                            },
+                            label = { Text("文件夹名", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = newFolderName.isNotBlank(),
+                        onClick = {
+                            val created = File(browserDir, newFolderName.trim())
+                            val ok = if (created.exists()) created.isDirectory
+                            else runCatching { created.mkdirs() }.getOrDefault(false)
+                            if (ok) browserDir = created
+                            message = if (ok) "已创建 ${created.name}" else "创建失败：请检查权限或名称"
+                            newFolderName = ""
+                            showNewFolder = false
+                        }
+                    ) { Text("创建") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNewFolder = false }) { Text("取消") }
+                }
+            )
+        }
     }
 }

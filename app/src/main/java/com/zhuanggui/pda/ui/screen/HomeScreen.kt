@@ -1,10 +1,7 @@
 package com.zhuanggui.pda.ui.screen
 
 import android.app.Activity
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,20 +24,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.zhuanggui.pda.AppConfig
 import com.zhuanggui.pda.BuildConfig
-import com.zhuanggui.pda.R
 import com.zhuanggui.pda.export.FileExporter
 
 /**
- * 首页：顶部品牌 LOGO + 入口
+ * 首页：应用名称 + 入口
  *  1. 出库扫码（主流程：柜号/数量/条码规则 → 装柜扫码 → 自动落盘）
  *  2. 继续装柜（快捷入口：最近有扫码记录时出现，一键带出最近的柜号续扫）
  *  3. 扫码记录查看
@@ -78,7 +71,7 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // 主入口区域：占满剩余高度并垂直居中；版权信息固定在页面最下方
+            // 主入口区域：占满剩余高度并垂直居中；署名固定在页面最下方
             Column(
                 Modifier
                     .weight(1f)
@@ -87,17 +80,6 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // logo 为透明底黑字图：套白色圆角底卡（固定浅色主题见 Theme.kt）
-            Image(
-                painter = painterResource(R.drawable.logo),
-                contentDescription = "惠而浦 Whirlpool",
-                modifier = Modifier
-                    .width(270.dp)
-                    .background(Color.White, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.height(12.dp))
             Text("成品出库", fontSize = 40.sp, fontWeight = FontWeight.Bold)
             Text(
                 "v${BuildConfig.VERSION_NAME}",
@@ -206,7 +188,7 @@ fun HomeScreen(
             )
             }
 
-            // 版权信息：固定在首页最下方
+            // 署名信息：固定在首页最下方（不写「版权」字样）
             Column(
                 Modifier
                     .align(Alignment.CenterHorizontally)
@@ -214,12 +196,12 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "© 2026 qudingshun · AI 版权所有",
+                    "@qudingshun 开发 + v${BuildConfig.VERSION_NAME}",
                     fontSize = 11.sp,
                     color = Color(0xFF9E9E9E)
                 )
                 Text(
-                    "由 DeepSeek 辅助开发",
+                    "DeepSeek 辅助开发",
                     fontSize = 10.sp,
                     color = Color(0xFFBDBDBD),
                     modifier = Modifier.padding(top = 2.dp)
