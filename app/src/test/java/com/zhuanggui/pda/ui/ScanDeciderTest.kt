@@ -173,6 +173,40 @@ class ScanDeciderTest {
         assertEquals(false, serialInRange("05A", "1", "300", 3))
     }
 
+    // ---------- 末尾随机码位数（v1.14.0） ----------
+
+    /** 随机码位数 0 = 不跳过，保持旧行为 */
+    @Test
+    fun randomTail_zero_keepsRest() {
+        assertEquals("0901G", stripRandomTail("0901G", 0))
+    }
+
+    /** 随机码位数 1/2/3：从末尾跳过对应位数（字母或数字均可） */
+    @Test
+    fun randomTail_skipsTrailingChars() {
+        assertEquals("0901", stripRandomTail("0901G", 1))
+        assertEquals("0901", stripRandomTail("090123", 2))
+        assertEquals("0901", stripRandomTail("0901ABC", 3))
+    }
+
+    /** 剩余长度不足时返回空串，范围校验会判为串号 */
+    @Test
+    fun randomTail_tooShort_returnsEmpty() {
+        assertEquals("", stripRandomTail("A", 1))
+        assertEquals("", stripRandomTail("12", 3))
+    }
+
+    /** 实际案例：NT60T1BK6A + 4 位流水号 + 1 位随机码，范围 0761~1000 */
+    @Test
+    fun randomTail_realCase_serialInRange() {
+        val prefix = "NT60T1BK6A"
+        val barcode = "NT60T1BK6A0901G"
+        val rest = stripRandomTail(barcode.removePrefix(prefix), 1)
+        assertEquals("0901", rest)
+        assertEquals(true, serialInRange(rest, "0761", "1000", 0))
+        assertEquals(false, serialInRange(rest, "1001", "1200", 0))
+    }
+
     /** tailLen=0 保持旧语义（前缀后整段必须是数字） */
     @Test
     fun serialTail_zero_keepsLegacyBehavior() {

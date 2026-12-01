@@ -37,6 +37,23 @@ fun decideScanResult(
 }
 
 /**
+ * 跳过条码末尾的随机码（v1.14.0）。
+ * 例如前缀 NT60T1BK6A + 4 位流水号 + 1 位随机码：条码 NT60T1BK6A0901G，
+ * 去掉前缀后 rest = "0901G"，[randomLen]=1 → "0901"。
+ *
+ * 与 [serialInRange] 的 [tailLen] 不同：
+ *  - 本函数：从末尾「跳过」N 位随机码（1/2/3 位，字母或数字均可）；
+ *  - tailLen：从末尾「取」N 位数字作为流水号（忽略末尾符号）。
+ *
+ * @return 去掉末尾随机码后的流水号候选；若 rest 长度不足，返回空串（范围校验会判为不匹配）
+ */
+fun stripRandomTail(rest: String, randomLen: Int): String = when {
+    randomLen <= 0 -> rest
+    rest.length > randomLen -> rest.dropLast(randomLen)
+    else -> ""
+}
+
+/**
  * 流水号范围判定纯函数（v1.7.0：规则可选「流水号最小值/最大值」限定数据范围；
  * v1.7.2：可选「末尾 N 位」流水号，兼顾条码中间有无关字符/数字、流水号在末尾的情况）。
  *

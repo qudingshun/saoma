@@ -94,7 +94,7 @@ fun OutboundSetupScreen(
     onAddRule: () -> Unit,
     onRemoveRule: (String) -> Unit,
     onRuleFlags: (String, Boolean, Boolean, Boolean, Boolean) -> Unit,
-    onRuleSerial: (String, String, String, Int, Boolean) -> Unit,
+    onRuleSerial: (String, String, String, Int, Boolean, Int) -> Unit,
     onAddRules: (List<Long>) -> Unit,
     onOpenRuleLibrary: () -> Unit,
     saveMessage: String?,
@@ -114,8 +114,8 @@ fun OutboundSetupScreen(
         RuleSerialDialog(
             rule = rule,
             onDismiss = { serialRule = null },
-            onSave = { mn, mx, tail, alarm ->
-                onRuleSerial(rule.prefix, mn, mx, tail, alarm)
+            onSave = { mn, mx, tail, alarm, random ->
+                onRuleSerial(rule.prefix, mn, mx, tail, alarm, random)
                 serialRule = null
             }
         )
@@ -566,13 +566,15 @@ private fun serialRangeLabel(rule: RuleSpec): String {
         rule.serialTailLen > 0 -> "末${rule.serialTailLen}位 "
         else -> "流水 "
     }
-    return when {
+    val base = when {
         rule.serialMin.isNotBlank() && rule.serialMax.isNotBlank() -> "$tail${rule.serialMin}-${rule.serialMax}"
         rule.serialMin.isNotBlank() -> "$tail≥${rule.serialMin}"
         rule.serialMax.isNotBlank() -> "$tail≤${rule.serialMax}"
         rule.serialTailLen > 0 -> "末${rule.serialTailLen}位（未设范围）"
         else -> "设范围"
     }
+    return if (rule.randomTailLen > 0 && base != "设范围")
+        "$base（随机${rule.randomTailLen}）" else base
 }
 
 /** 流水号范围编辑弹窗（从规则库导入 / 手动录入的规则均可补录；两项留空 = 清除限制） */
@@ -580,12 +582,13 @@ private fun serialRangeLabel(rule: RuleSpec): String {
 private fun RuleSerialDialog(
     rule: RuleSpec,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int, Boolean) -> Unit
+    onSave: (String, String, Int, Boolean, Int) -> Unit
 ) {
     var mn by remember { mutableStateOf(rule.serialMin) }
     var mx by remember { mutableStateOf(rule.serialMax) }
     var tail by remember { mutableStateOf(if (rule.serialTailLen > 0) rule.serialTailLen.toString() else "") }
     var alarm by remember { mutableStateOf(rule.serialAlarmInRange) }
+    var random by remember { mutableStateOf(rule.randomTailLen.toString()) }
     val hasRange = mn.isNotBlank() || mx.isNotBlank()
     val invalid = mn.isNotBlank() && mx.isNotBlank() &&
         runCatching { java.math.BigInteger(mn) > java.math.BigInteger(mx) }.getOrDefault(false)
@@ -619,6 +622,14 @@ private fun RuleSerialDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = random,
+                    onValueChange = { random = it.filter { c -> c.isDigit() }.take(1) },
+                    label = { Text("末尾随机码位数（0/1/2/3，比对流水号前跳过）", fontSize = 12.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = alarm,
@@ -640,7 +651,8 @@ private fun RuleSerialDialog(
                                 "适合拦截已知问题批次/已出库流水号。"
                         } else {
                             "普通模式：前缀后整段须为纯数字并在范围内；范围外报串号。\n" +
-                                "条码中间有无关字符/数字、流水号在末尾时：位数填 3，则 ASV12SDFWG05455056$ 取「056」核对（末尾符号忽略）。"
+                                "末尾位数=取末尾 N 位数字当流水号；末尾随机码位数=比对前先跳过末尾 N 位（字母/数字均可）。\n" +
+                                "例：NT60T1BK6A0901G，前缀 NT60T1BK6A，随机码 1 位 → 流水号 0901。"
                         },
                         fontSize = 11.sp, color = Color(0xFF666666)
                     )
@@ -649,14 +661,19 @@ private fun RuleSerialDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(mn, mx, tail.toIntOrNull() ?: 0, alarm && hasRange) },
+                onClick = {
+                    onSave(
+                        mn, mx, tail.toIntOrNull() ?: 0, alarm && hasRange,
+                        (random.toIntOrNull() ?: 0).coerceIn(0, 3)
+                    )
+                },
                 enabled = !invalid
             ) { Text("保存") }
         },
         dismissButton = {
             Row {
                 if (rule.serialMin.isNotBlank() || rule.serialMax.isNotBlank() || rule.serialTailLen > 0) {
-                    TextButton(onClick = { onSave("", "", 0, false) }) { Text("清除") }
+                    TextButton(onClick = { onSave("", "", 0, false, 0) }) { Text("清除") }
                 }
                 TextButton(onClick = onDismiss) { Text("取消") }
             }

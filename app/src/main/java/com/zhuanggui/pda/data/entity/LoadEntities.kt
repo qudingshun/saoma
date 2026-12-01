@@ -36,6 +36,8 @@ data class LoadContainer(
  * 0 = 旧语义（前缀之后整段必须是纯数字）。
  * serialAlarmInRange（v18）：勾选后流水号范围改为「报警范围」（黑名单）——落在范围内报警，
  * 范围外正常；未勾选仍是原来的「允许范围」（白名单）。
+ * randomTailLen（v19）：>0 = 条码末尾还有 N 位随机码（字母/数字均可），比对流水号前先跳过。
+ * 与「末尾位数」不同：末尾位数=取末尾几位当流水号；随机码位数=先跳过末尾几位再取流水号。
  */
 @Entity(
     tableName = "load_rules",
@@ -59,6 +61,7 @@ data class LoadRule(
     val serialMin: String = "",               // 流水号最小值（前缀之后的数字下界；空 = 不限，v11）
     val serialMax: String = "",               // 流水号最大值（前缀之后的数字上界；空 = 不限，v11）
     val serialTailLen: Int = 0,               // 流水号取末尾 N 位数字（0 = 前缀后整段，v12）
+    val randomTailLen: Int = 0,               // 末尾随机码位数（0=无；1/2/3，v19）：比对流水号前先跳过
     val serialAlarmInRange: Boolean = false,  // 范围内报警：勾选后，流水号落在范围内反而报警（黑名单，v18）
     val ignoreRepeat: Boolean = false         // 忽略（仅“可重复扫”时生效）：扫到不记录、不落盘、不计数（v11）
 )

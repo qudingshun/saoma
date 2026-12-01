@@ -62,6 +62,8 @@ enum class SetupScanTarget { RULE, OPERATOR }
  *  - [serialMin] / [serialMax] 流水号范围（v1.7.0）：前缀之后的数字须落在范围内，空 = 该侧不限
  *  - [serialTailLen] 末尾流水号位数（v1.7.2）：>0 = 取条码末尾 N 位数字作为流水号（忽略末尾符号），
  *    用于中间还有不参与核对的字符/数字、流水号在末尾的条码；0 = 前缀后整段数字
+ *  - [randomTailLen] 末尾随机码位数（v1.14.0）：>0 = 比对前先跳过末尾 N 位随机码；
+ *    与 [serialTailLen]（取末尾几位当流水号）不同
  *  - [serialAlarmInRange] 范围内报警（v1.13.0）：勾选后范围变黑名单——范围内报警、范围外正常
  *  - [ignoreRepeat] 忽略（v1.7.0）：仅「可重复扫」时生效，扫到不记录、不落盘、不计数（语音报“辅助码”）
  */
@@ -73,6 +75,7 @@ data class RuleSpec(
     val serialMin: String = "",
     val serialMax: String = "",
     val serialTailLen: Int = 0,
+    val randomTailLen: Int = 0,
     val serialAlarmInRange: Boolean = false,
     val ignoreRepeat: Boolean = false
 )
@@ -662,6 +665,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         serialMin = it.serialMin,
                         serialMax = it.serialMax,
                         serialTailLen = it.serialTailLen,
+                        randomTailLen = it.randomTailLen,
                         serialAlarmInRange = it.serialAlarmInRange,
                         ignoreRepeat = it.ignoreRepeat
                     )
@@ -800,6 +804,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 列表里补录/修改某条规则（含从规则库导入的）的流水号范围；
      * 两项都留空 = 不限制。只保留数字（与录入时一致），避免非法值导致全部条码报串号。
      * [serialTailLen] > 0 = 取条码末尾 N 位数字作为流水号（忽略末尾符号），0 = 前缀后整段。
+     * [randomTailLen] > 0 = 比对前先跳过末尾 N 位随机码（0/1/2/3），与末尾位数不同。
      * [serialAlarmInRange] = true 时范围改为「报警范围」（范围内报警、范围外正常）。
      */
     fun updateRuleSerial(
@@ -807,17 +812,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         serialMin: String,
         serialMax: String,
         serialTailLen: Int,
-        serialAlarmInRange: Boolean = false
+        serialAlarmInRange: Boolean = false,
+        randomTailLen: Int = 0
     ) {
         val mn = serialMin.filter { it.isDigit() }.take(12)
         val mx = serialMax.filter { it.isDigit() }.take(12)
         val tail = serialTailLen.coerceIn(0, 20)
+        val random = randomTailLen.coerceIn(0, 3)
         _setup.update { s ->
             s.copy(rules = s.rules.map {
                 if (it.prefix == prefix) it.copy(
                     serialMin = mn,
                     serialMax = mx,
                     serialTailLen = tail,
+                    randomTailLen = random,
                     serialAlarmInRange = serialAlarmInRange && (mn.isNotEmpty() || mx.isNotEmpty())
                 ) else it
             })
@@ -1064,6 +1072,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                     serialMin = it.serialMin,
                                     serialMax = it.serialMax,
                                     serialTailLen = it.serialTailLen,
+                                    randomTailLen = it.randomTailLen,
                                     serialAlarmInRange = it.serialAlarmInRange,
                                     ignoreRepeat = it.ignoreRepeat
                                 )
@@ -1303,13 +1312,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val st = _outbound.value
                     val container = st.activeContainer ?: return@withLock
 
-                    // 前缀匹配 + 流水号范围（v1.7.0；v1.13.0 增加「范围内报警」黑名单模式）
+                    // 前缀匹配 + 流水号范围（v1.7.0；v1.13.0 范围内报警；v1.14.0 末尾随机码位数）
                     //  - 普通规则（白名单）：未设范围或流水号在范围内 → 正常；范围内无命中 → 串号
                     //  - 报警规则（黑名单）：流水号在范围内 → 报警；范围外 → 正常
+                    //  - randomTailLen：比对前先跳过末尾 N 位随机码，再按原末尾位数规则取流水号
                     val prefixSpecs = st.rules.filter { barcode.startsWith(it.prefix) }
                     val inRangeSpecs = prefixSpecs.filter {
+                        val rest = stripRandomTail(barcode.removePrefix(it.prefix), it.randomTailLen)
                         serialInRange(
-                            barcode.removePrefix(it.prefix),
+                            rest,
                             it.serialMin, it.serialMax, it.serialTailLen
                         )
                     }
